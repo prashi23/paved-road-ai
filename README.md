@@ -2,7 +2,7 @@
 
 A small **internal developer platform** with an **AI on-call engineer** built in.
 
-- **Paved road:** one command scaffolds a production-ready service (container, Kubernetes manifests, metrics, alerts). Argo CD deploys it with GitOps, and Kyverno blocks anything that breaks platform policy.
+- **Paved road:** one command scaffolds a new service (container, Kubernetes manifests, metrics, alerts). Argo CD deploys it with GitOps, and Kyverno blocks anything that breaks platform policy.
 - **AI triage agent:** when an alert fires, Alertmanager calls the agent. The agent uses Claude with read-only tools (Prometheus queries, pod logs and events, Argo CD deploy history) to find the likely root cause. It posts a structured report with evidence and a suggested fix.
 
 Everything runs locally on a `kind` cluster, at no cloud cost.
@@ -68,9 +68,9 @@ The agent reads `ANTHROPIC_API_KEY` from a Kubernetes secret (`make agent-secret
 - [x] Service template + scaffolder + Argo CD app-of-apps
 - [x] Kyverno policies with CI tests
 - [ ] OpenTelemetry traces for each agent run
-- [ ] Offline eval suite scored in CI on recorded incidents
+- [ ] Run the evals in CI against recorded incidents
 - [ ] Backstage software catalog + template
-- [ ] Terraform for EKS + Karpenter, with GitHub OIDC (no stored cloud keys)
+- [ ] Run on EKS (see the secure-landing-zone project)
 
 ## License
 
