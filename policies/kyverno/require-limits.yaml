@@ -1,32 +1,28 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-resource-limits
   annotations:
     policies.kyverno.io/description: Every container must set CPU and memory requests and a memory limit.
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: containers-have-resources
-      match:
-        any:
-          - resources:
-              kinds: [Deployment, StatefulSet, DaemonSet]
-      exclude:
-        any:
-          - resources:
-              namespaces: [kube-system, kyverno, monitoring, argocd, local-path-storage]
-      validate:
-        message: "Containers must set resources.requests.cpu, resources.requests.memory and resources.limits.memory."
-        pattern:
-          spec:
-            template:
-              spec:
-                containers:
-                  - resources:
-                      requests:
-                        cpu: "?*"
-                        memory: "?*"
-                      limits:
-                        memory: "?*"
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true   # also report on workloads that already exist
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+  matchConditions:
+    # Platform components manage their own pods; these rules are for team workloads.
+    - name: skip-platform-namespaces
+      expression: "!(request.namespace in ['kube-system', 'kyverno', 'monitoring', 'argocd', 'local-path-storage'])"
+  variables:
+    - name: containers
+      expression: "object.spec.template.spec.containers"
+  validations:
+    - expression: >-
+        variables.containers.all(c, has(c.resources) && has(c.resources.requests) && has(c.resources.limits) && 'cpu' in c.resources.requests && 'memory' in c.resources.requests && 'memory' in c.resources.limits)
+      message: "Containers must set resources.requests.cpu, resources.requests.memory and resources.limits.memory."

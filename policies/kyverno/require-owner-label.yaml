@@ -1,25 +1,25 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-owner-label
   annotations:
     policies.kyverno.io/description: Workloads need an owner label so alerts and costs reach the right team.
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: has-owner
-      match:
-        any:
-          - resources:
-              kinds: [Deployment, StatefulSet, DaemonSet]
-      exclude:
-        any:
-          - resources:
-              namespaces: [kube-system, kyverno, monitoring, argocd, local-path-storage]
-      validate:
-        message: "Add metadata.labels.owner (your team name)."
-        pattern:
-          metadata:
-            labels:
-              owner: "?*"
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true   # also report on workloads that already exist
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+  matchConditions:
+    # Platform components manage their own pods; these rules are for team workloads.
+    - name: skip-platform-namespaces
+      expression: "!(request.namespace in ['kube-system', 'kyverno', 'monitoring', 'argocd', 'local-path-storage'])"
+  validations:
+    - expression: >-
+        has(object.metadata.labels) && 'owner' in object.metadata.labels && object.metadata.labels['owner'] != ''
+      message: "Add metadata.labels.owner (your team name)."

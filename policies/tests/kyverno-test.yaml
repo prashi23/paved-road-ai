@@ -1,4 +1,4 @@
-# Run with: kyverno test policies/tests
+# Run with: kyverno test policies/tests   (Kyverno CLI 1.20+)
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -12,42 +12,102 @@ resources:
   - resources.yaml
 results:
   - policy: require-resource-limits
-    rule: containers-have-resources
+    isValidatingPolicy: true
     kind: Deployment
     resources: [good]
     result: pass
   - policy: require-resource-limits
-    rule: containers-have-resources
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [bad]
+    result: fail
+  - policy: require-resource-limits
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [pinned]
+    result: pass
+  - policy: require-resource-limits
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [platform]
+    result: skip
+  - policy: disallow-latest-tag
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [good]
+    result: pass
+  - policy: disallow-latest-tag
+    isValidatingPolicy: true
     kind: Deployment
     resources: [bad]
     result: fail
   - policy: disallow-latest-tag
-    rule: require-explicit-tag
+    isValidatingPolicy: true
     kind: Deployment
-    resources: [good]
+    resources: [pinned]
     result: pass
   - policy: disallow-latest-tag
-    rule: require-explicit-tag
+    isValidatingPolicy: true
     kind: Deployment
-    resources: [bad]
-    result: fail
+    resources: [platform]
+    result: skip
   - policy: require-non-root
-    rule: run-as-non-root
+    isValidatingPolicy: true
     kind: Deployment
     resources: [good]
     result: pass
   - policy: require-non-root
-    rule: run-as-non-root
+    isValidatingPolicy: true
     kind: Deployment
     resources: [bad]
     result: fail
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [pinned]
+    result: pass
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [platform]
+    result: skip
   - policy: require-owner-label
-    rule: has-owner
+    isValidatingPolicy: true
     kind: Deployment
     resources: [good]
     result: pass
   - policy: require-owner-label
-    rule: has-owner
+    isValidatingPolicy: true
     kind: Deployment
     resources: [bad]
     result: fail
+  - policy: require-owner-label
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [pinned]
+    result: pass
+  - policy: require-owner-label
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [platform]
+    result: skip
+  - policy: disallow-latest-tag
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [port-no-tag]
+    result: fail
+  - policy: require-resource-limits
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [port-no-tag]
+    result: pass
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [port-no-tag]
+    result: pass
+  - policy: require-owner-label
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [port-no-tag]
+    result: pass

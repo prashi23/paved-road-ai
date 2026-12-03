@@ -8,7 +8,7 @@ readonly ROOT
 
 # Chart versions are pinned so a bootstrap today matches a bootstrap next month.
 readonly ARGOCD_CHART_VERSION="7.7.11"
-readonly KYVERNO_CHART_VERSION="3.3.4"
+readonly KYVERNO_CHART_VERSION="3.10.0"   # Kyverno 1.20
 readonly PROM_STACK_CHART_VERSION="67.4.0"
 
 context="$(kubectl config current-context)"

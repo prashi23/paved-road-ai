@@ -37,3 +37,67 @@ spec:
       containers:
         - name: app
           image: ghcr.io/example/bad:latest
+---
+# Edge cases: pinned by digest, and a registry with a port. Both are fine.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pinned
+  namespace: demo
+  labels:
+    owner: payments
+spec:
+  selector:
+    matchLabels: {app: pinned}
+  template:
+    metadata:
+      labels: {app: pinned}
+    spec:
+      containers:
+        - name: app
+          image: registry.local:5000/team/app@sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+          securityContext: {runAsNonRoot: true}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+---
+# A registry port is not a tag: this image is untagged and must be rejected.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: port-no-tag
+  namespace: demo
+  labels:
+    owner: payments
+spec:
+  selector:
+    matchLabels: {app: port-no-tag}
+  template:
+    metadata:
+      labels: {app: port-no-tag}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: app
+          image: registry.local:5000/team/app
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+---
+# Platform namespaces are skipped even when they break every rule.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels: {app: platform}
+  template:
+    metadata:
+      labels: {app: platform}
+    spec:
+      containers:
+        - name: app
+          image: quay.io/example/exporter:latest

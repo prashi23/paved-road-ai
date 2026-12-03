@@ -17,7 +17,7 @@
 |---|---|---|
 | Local cluster | kind | Free, runs in Docker, same Kubernetes API as EKS |
 | GitOps | Argo CD app-of-apps | Industry default; `apps/` is the single source of truth |
-| Policy | Kyverno | Policies are plain YAML and can be tested in CI with `kyverno test` |
+| Policy | Kyverno 1.20 `ValidatingPolicy` (CEL) | Policies are plain YAML with CEL rules, tested in CI with `kyverno test`, including edge cases (digests, registry ports, skipped platform namespaces) |
 | Metrics/alerts | kube-prometheus-stack | Prometheus + Alertmanager; Alertmanager posts to the agent's webhook |
 | Agent loop | Anthropic Messages API, hand-written tool loop | The loop runs inside the cluster next to the data. Owning the loop allows a read-only tool allowlist, a turn limit, per-call audit records and offline tests with a fake client |
 | Model | `claude-opus-5-5`, effort `high` | Best accuracy for multi-step diagnosis; set by `TRIAGE_MODEL` / `TRIAGE_EFFORT` |

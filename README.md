@@ -37,7 +37,7 @@ Everything runs locally on a `kind` cluster, at no cloud cost.
 | [`scaffolder/`](scaffolder/) | `paved` CLI that creates new services from the template |
 | [`templates/python-service/`](templates/python-service/) | The golden-path service template |
 | [`platform/`](platform/) | kind cluster config, bootstrap script, Argo CD and monitoring config |
-| [`policies/kyverno/`](policies/kyverno/) | Policy-as-code: resource limits, no `:latest`, non-root, owner label |
+| [`policies/kyverno/`](policies/kyverno/) | Policy-as-code (Kyverno 1.20 `ValidatingPolicy`, CEL): resource limits, no `:latest`, non-root, owner label |
 | [`apps/`](apps/) | Argo CD `Application` manifests (app-of-apps) |
 | [`services/`](services/) | Services created by the scaffolder |
 | [`docs/`](docs/) | Architecture and design notes |

@@ -1,27 +1,28 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-non-root
   annotations:
     policies.kyverno.io/description: Pods must run as a non-root user.
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: run-as-non-root
-      match:
-        any:
-          - resources:
-              kinds: [Deployment, StatefulSet, DaemonSet]
-      exclude:
-        any:
-          - resources:
-              namespaces: [kube-system, kyverno, monitoring, argocd, local-path-storage]
-      validate:
-        message: "Set spec.template.spec.securityContext.runAsNonRoot: true."
-        pattern:
-          spec:
-            template:
-              spec:
-                securityContext:
-                  runAsNonRoot: true
+  validationActions: [Deny]
+  evaluation:
+    background:
+      enabled: true   # also report on workloads that already exist
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+  matchConditions:
+    # Platform components manage their own pods; these rules are for team workloads.
+    - name: skip-platform-namespaces
+      expression: "!(request.namespace in ['kube-system', 'kyverno', 'monitoring', 'argocd', 'local-path-storage'])"
+  variables:
+    - name: containers
+      expression: "object.spec.template.spec.containers"
+  validations:
+    - expression: >-
+        (has(object.spec.template.spec.securityContext) && has(object.spec.template.spec.securityContext.runAsNonRoot) && object.spec.template.spec.securityContext.runAsNonRoot) || variables.containers.all(c, has(c.securityContext) && has(c.securityContext.runAsNonRoot) && c.securityContext.runAsNonRoot)
+      message: "Set runAsNonRoot: true in the pod securityContext, or in every container's securityContext."
