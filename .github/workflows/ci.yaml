@@ -1,0 +1,82 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Lint
+        working-directory: agent
+        run: uv run ruff check . ../scaffolder
+      - name: Agent tests
+        working-directory: agent
+        run: uv run pytest -q
+      - name: Scaffolder tests
+        working-directory: agent
+        run: uv run pytest -q ../scaffolder
+
+  policies:
+    runs-on: ubuntu-latest
+    env:
+      KYVERNO_VERSION: v1.13.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install kyverno CLI
+        run: |
+          curl -sSL "https://github.com/kyverno/kyverno/releases/download/${KYVERNO_VERSION}/kyverno-cli_${KYVERNO_VERSION}_linux_x86_64.tar.gz" \
+            | tar -xz kyverno
+          sudo mv kyverno /usr/local/bin/
+      - name: Test policies
+        run: kyverno test policies/tests
+      - name: Scaffold a service and check it passes every policy
+        run: |
+          python3 scaffolder/paved.py new ci-check --team platform --repo-url https://example.invalid/repo.git
+          kubectl kustomize services/ci-check/k8s > /tmp/ci-check.yaml
+          kyverno apply policies/kyverno/ --resource /tmp/ci-check.yaml
+
+  manifests:
+    runs-on: ubuntu-latest
+    env:
+      KUBECONFORM_VERSION: v0.6.7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install kubeconform
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+      - name: Validate Kubernetes manifests
+        run: |
+          kubeconform -strict -summary -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            agent/k8s platform/argocd/root-app.yaml
+
+  images:
+    runs-on: ubuntu-latest
+    needs: [python]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build agent image
+        run: docker build -t paved-road/triage-agent:${{ github.sha }} agent
+      - name: Build template image
+        run: |
+          python3 scaffolder/paved.py new img-check --team platform --repo-url https://example.invalid/repo.git
+          docker build -t paved-road/img-check:${{ github.sha }} services/img-check

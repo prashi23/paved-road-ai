@@ -1,0 +1,77 @@
+# paved-road-ai
+
+A small **internal developer platform** with an **AI on-call engineer** built in.
+
+- **Paved road:** one command scaffolds a production-ready service (container, Kubernetes manifests, metrics, alerts). Argo CD deploys it with GitOps, and Kyverno blocks anything that breaks platform policy.
+- **AI triage agent:** when an alert fires, Alertmanager calls the agent. The agent uses Claude with read-only tools (Prometheus queries, pod logs and events, Argo CD deploy history) to find the likely root cause. It posts a structured report with evidence and a suggested fix.
+
+Everything runs locally on a `kind` cluster, at no cloud cost.
+
+```
+ developer ──► paved new checkout --team payments
+                    │  (renders template, adds Argo CD app)
+                    ▼
+               git push ──► GitHub Actions (tests, policy checks, image build)
+                    │
+                    ▼
+   ┌──────────── kind cluster ─────────────────────────────────────┐
+   │  Argo CD ──syncs──► services/*   ◄── Kyverno admission policies │
+   │                         │ /metrics                              │
+   │                         ▼                                       │
+   │  Prometheus ──alert──► Alertmanager ──webhook──► triage-agent   │
+   │       ▲                                             │  Claude   │
+   │       └──── PromQL / pod logs / events / deploys ◄──┘  tool use │
+   └─────────────────────────────────────────────────────────────────┘
+                                                         │
+                                                         ▼
+                                           Slack / GET /reports (JSON)
+```
+
+## Repo layout
+
+| Path | What it is |
+|---|---|
+| [`agent/`](agent/) | The AI triage agent (Python, FastAPI, Anthropic SDK), with unit tests and evals |
+| [`scaffolder/`](scaffolder/) | `paved` CLI that creates new services from the template |
+| [`templates/python-service/`](templates/python-service/) | The golden-path service template |
+| [`platform/`](platform/) | kind cluster config, bootstrap script, Argo CD and monitoring config |
+| [`policies/kyverno/`](policies/kyverno/) | Policy-as-code: resource limits, no `:latest`, non-root, owner label |
+| [`apps/`](apps/) | Argo CD `Application` manifests (app-of-apps) |
+| [`services/`](services/) | Services created by the scaffolder |
+| [`docs/`](docs/) | Architecture and design notes |
+
+## Quick start
+
+Prerequisites: Docker, `kind`, `kubectl`, `helm`, `uv`.
+
+```bash
+make tools-check     # verify prerequisites
+make cluster         # create the kind cluster
+make bootstrap       # install Argo CD, Kyverno, Prometheus stack, triage agent
+make demo-service    # scaffold + deploy a sample service
+make break           # make the sample service fail, then watch the agent triage it
+```
+
+To run the agent's tests without a cluster or an API key:
+
+```bash
+make test
+```
+
+## Configuration
+
+The agent reads `ANTHROPIC_API_KEY` from a Kubernetes secret (`make agent-secret`). It never writes to the cluster: its RBAC role is read-only.
+
+## Roadmap
+
+- [x] Triage agent with read-only tools and a structured report
+- [x] Service template + scaffolder + Argo CD app-of-apps
+- [x] Kyverno policies with CI tests
+- [ ] OpenTelemetry traces for each agent run
+- [ ] Offline eval suite scored in CI on recorded incidents
+- [ ] Backstage software catalog + template
+- [ ] Terraform for EKS + Karpenter, with GitHub OIDC (no stored cloud keys)
+
+## License
+
+MIT

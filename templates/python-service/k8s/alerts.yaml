@@ -1,0 +1,32 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: __NAME__
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: __NAME__.slo
+      rules:
+        - alert: HighErrorRate
+          expr: |
+            sum(rate(http_requests_total{service="__NAME__",status=~"5.."}[2m]))
+              / sum(rate(http_requests_total{service="__NAME__"}[2m])) > 0.05
+          for: 2m
+          labels:
+            severity: warning
+            service: __NAME__
+            namespace: __NAME__
+          annotations:
+            summary: "__NAME__ 5xx rate above 5% for 2 minutes"
+        - alert: HighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_seconds_bucket{service="__NAME__"}[5m]))) > 1
+          for: 5m
+          labels:
+            severity: warning
+            service: __NAME__
+            namespace: __NAME__
+          annotations:
+            summary: "__NAME__ p95 latency above 1s"

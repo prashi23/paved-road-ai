@@ -1,0 +1,12 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: paved-road
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080   # Argo CD UI  -> http://localhost:30080
+        hostPort: 30080
+      - containerPort: 30090   # Prometheus  -> http://localhost:30090
+        hostPort: 30090
+  - role: worker
+  - role: worker

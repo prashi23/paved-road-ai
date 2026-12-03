@@ -1,0 +1,6 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: __NAME__
+  labels:
+    owner: __TEAM__

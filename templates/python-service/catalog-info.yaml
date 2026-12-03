@@ -1,0 +1,12 @@
+# Backstage-compatible catalog entry, so the service shows up in a developer portal.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: __NAME__
+  description: __NAME__ service
+  annotations:
+    argocd/app-name: __NAME__
+spec:
+  type: service
+  lifecycle: experimental
+  owner: __TEAM__

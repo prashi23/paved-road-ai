@@ -1,0 +1,7 @@
+server:
+  service:
+    type: NodePort
+    nodePortHttp: 30080
+configs:
+  params:
+    server.insecure: true   # local demo only: plain HTTP on localhost

@@ -1,0 +1,39 @@
+# "good" follows every platform policy; "bad" breaks all of them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: good
+  namespace: demo
+  labels:
+    owner: payments
+spec:
+  selector:
+    matchLabels: {app: good}
+  template:
+    metadata:
+      labels: {app: good}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: app
+          image: ghcr.io/example/good:1.0.0
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad
+  namespace: demo
+spec:
+  selector:
+    matchLabels: {app: bad}
+  template:
+    metadata:
+      labels: {app: bad}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/example/bad:latest

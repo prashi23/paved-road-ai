@@ -1,0 +1,27 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/description: Images must use an explicit tag, never latest, so every deploy is traceable.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: require-explicit-tag
+      match:
+        any:
+          - resources:
+              kinds: [Deployment, StatefulSet, DaemonSet]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kyverno, monitoring, argocd, local-path-storage]
+      validate:
+        message: "Use an explicit image tag; ':latest' and untagged images are not allowed."
+        pattern:
+          spec:
+            template:
+              spec:
+                containers:
+                  - image: "*:* & !*:latest"

@@ -1,0 +1,53 @@
+# Run with: kyverno test policies/tests
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: platform-policies
+policies:
+  - ../kyverno/require-limits.yaml
+  - ../kyverno/disallow-latest-tag.yaml
+  - ../kyverno/require-non-root.yaml
+  - ../kyverno/require-owner-label.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: require-resource-limits
+    rule: containers-have-resources
+    kind: Deployment
+    resources: [good]
+    result: pass
+  - policy: require-resource-limits
+    rule: containers-have-resources
+    kind: Deployment
+    resources: [bad]
+    result: fail
+  - policy: disallow-latest-tag
+    rule: require-explicit-tag
+    kind: Deployment
+    resources: [good]
+    result: pass
+  - policy: disallow-latest-tag
+    rule: require-explicit-tag
+    kind: Deployment
+    resources: [bad]
+    result: fail
+  - policy: require-non-root
+    rule: run-as-non-root
+    kind: Deployment
+    resources: [good]
+    result: pass
+  - policy: require-non-root
+    rule: run-as-non-root
+    kind: Deployment
+    resources: [bad]
+    result: fail
+  - policy: require-owner-label
+    rule: has-owner
+    kind: Deployment
+    resources: [good]
+    result: pass
+  - policy: require-owner-label
+    rule: has-owner
+    kind: Deployment
+    resources: [bad]
+    result: fail
