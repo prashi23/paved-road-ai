@@ -30,7 +30,7 @@
       ]
     }},
     "prometheus": {
-      "http_requests_total": {"resultType": "matrix", "result": [{"metric": {"status": "500", "service": "orders"}, "values": [[1764770400, "0"], [1764770700, "0.9"], [1764771000, "1.4"]]}]}
+      "http_requests_total": {"resultType": "matrix", "result": [{"metric": {"status": "500", "service": "orders"}, "values": [[1796306400, "0"], [1796306700, "0.9"], [1796307000, "1.4"]]}]}
     }
   },
   "expect": {

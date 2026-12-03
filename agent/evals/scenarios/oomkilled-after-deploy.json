@@ -32,7 +32,7 @@
       ]
     }},
     "prometheus": {
-      "container_memory_working_set_bytes": {"resultType": "vector", "result": [{"metric": {"pod": "checkout-7d9f-abc"}, "value": [1764756360, "133169152"]}]}
+      "container_memory_working_set_bytes": {"resultType": "vector", "result": [{"metric": {"pod": "checkout-7d9f-abc"}, "value": [1796292360, "133169152"]}]}
     }
   },
   "expect": {

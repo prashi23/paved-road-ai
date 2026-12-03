@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
+from . import __version__
 from .agent import TriageAgent
 from .config import Settings
 from .models import Alert, AlertmanagerWebhook, TriageReport
@@ -15,11 +19,29 @@ from .notify import post_to_slack
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("triage_agent")
 
+STATIC_DIR = Path(__file__).parent / "static"
+
+# The page only talks to this server. Report text can contain attacker-written log lines, so no
+# inline scripts and no third-party origins.
+PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
 
 def create_app(agent: TriageAgent | None = None, settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     app = FastAPI(title="triage-agent")
     reports: deque[TriageReport] = deque(maxlen=100)
+    if settings.demo:
+        from .demo import load_demo_reports
+
+        reports.extend(load_demo_reports())
+        log.info("demo mode: loaded %d recorded reports", len(reports))
     state: dict[str, TriageAgent | None] = {"agent": agent}
 
     def get_agent() -> TriageAgent:
@@ -62,6 +84,16 @@ def create_app(agent: TriageAgent | None = None, settings: Settings | None = Non
     @app.get("/reports")
     def list_reports() -> list[TriageReport]:
         return list(reports)
+
+    @app.get("/meta")
+    def meta() -> dict[str, object]:
+        return {"demo": settings.demo, "mode": "demo" if settings.demo else "live", "version": __version__}
+
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html", headers=PAGE_HEADERS)
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     return app
 

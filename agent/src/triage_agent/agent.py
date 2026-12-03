@@ -38,6 +38,9 @@ http_request_duration_seconds metrics labelled by service and status code.
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
+# How much of each tool result to keep on the audit record (shown in the UI timeline).
+PREVIEW_CHARS = 1200
+
 
 def _alert_prompt(alert: Alert) -> str:
     return (
@@ -107,7 +110,7 @@ class TriageAgent:
                     results.append({"type": "tool_result", "tool_use_id": block.id, "is_error": True,
                                     "content": "Report did not match the schema; fix and resubmit."})
                     continue
-                results.append(self._run_tool(block, records))
+                results.append(self._run_tool(block, records, turn))
             # All results for a turn go back in one user message.
             messages.append({"role": "user", "content": results})
 
@@ -119,14 +122,16 @@ class TriageAgent:
 
         return self._fallback(alert, records, "Turn limit reached before a report.", "turn_limit")
 
-    def _run_tool(self, block: Any, records: list[ToolCallRecord]) -> dict[str, Any]:
+    def _run_tool(self, block: Any, records: list[ToolCallRecord], turn: int = 0) -> dict[str, Any]:
         tool_input = dict(block.input)
         try:
             output = self.executor.run(block.name, tool_input)
-            records.append(ToolCallRecord(name=block.name, input=tool_input, output_chars=len(output)))
+            records.append(ToolCallRecord(name=block.name, input=tool_input, output_chars=len(output),
+                                          turn=turn, output_preview=output[:PREVIEW_CHARS]))
             return {"type": "tool_result", "tool_use_id": block.id, "content": output}
         except (ToolError, KeyError, ValueError, TypeError) as exc:
-            records.append(ToolCallRecord(name=block.name, input=tool_input, is_error=True))
+            records.append(ToolCallRecord(name=block.name, input=tool_input, is_error=True, turn=turn,
+                                          output_preview=str(exc)[:PREVIEW_CHARS]))
             return {"type": "tool_result", "tool_use_id": block.id, "is_error": True,
                     "content": str(exc)}
 
@@ -134,8 +139,8 @@ class TriageAgent:
         self, alert: Alert, data: dict[str, Any], records: list[ToolCallRecord]
     ) -> TriageReport | None:
         try:
-            return TriageReport(alert=alert.name, model=self.settings.model, tool_calls=records,
-                                **data)
+            return TriageReport(alert=alert.name, namespace=alert.namespace, model=self.settings.model,
+                                tool_calls=records, **data)
         except (ValidationError, TypeError) as exc:
             log.warning("invalid report: %s", exc)
             return None
@@ -145,6 +150,7 @@ class TriageAgent:
     ) -> TriageReport:
         return TriageReport(
             alert=alert.name,
+            namespace=alert.namespace,
             summary=text[:2000],
             root_cause="Unknown: the agent did not produce a structured report.",
             confidence=Confidence.low,

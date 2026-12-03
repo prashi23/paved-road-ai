@@ -1,0 +1,36 @@
+{
+  "alert": {
+    "labels": {"alertname": "HighLatencyP95", "namespace": "search", "service": "search", "severity": "warning"},
+    "annotations": {"summary": "search p95 latency above 1s"},
+    "startsAt": "2026-12-03T16:40:00Z"
+  },
+  "cluster": {
+    "pods": {"search": [
+      {"name": "search-6f7b-a1", "phase": "Running", "ready": true, "restarts": 0, "waiting_reason": null, "last_terminated_reason": null, "images": ["ghcr.io/example/search:3.2.0"]},
+      {"name": "search-6f7b-b2", "phase": "Running", "ready": true, "restarts": 0, "waiting_reason": null, "last_terminated_reason": null, "images": ["ghcr.io/example/search:3.2.0"]},
+      {"name": "search-6f7b-c3", "phase": "Running", "ready": true, "restarts": 0, "waiting_reason": null, "last_terminated_reason": null, "images": ["ghcr.io/example/search:3.2.0"]}
+    ]},
+    "events": {"search": []},
+    "logs": {"search": {
+      "search-6f7b-a1": "INFO GET /search 200 204ms\nINFO GET /search 200 231ms\nWARN upstream inventory-api slow: 1840ms\nINFO GET /search 200 1903ms\nWARN upstream inventory-api slow: 1712ms\nINFO GET /search 200 1788ms\nINFO GET /search 200 198ms\n"
+    }},
+    "deployments": {"search": {"search": {
+      "replicas": {"desired": 3, "ready": 3, "updated": 3},
+      "containers": [{"name": "app", "image": "ghcr.io/example/search:3.2.0", "resources": {"limits": {"cpu": "1", "memory": "1Gi"}, "requests": {"cpu": "250m", "memory": "512Mi"}}, "env_names": ["INVENTORY_URL", "INDEX_PATH"]}],
+      "conditions": [{"type": "Available", "status": "True"}]
+    }}},
+    "deploy_history": {"search": {
+      "sync": {"status": "Synced", "revision": "5e4d3c2"},
+      "health": {"status": "Healthy"},
+      "history": [
+        {"id": 7, "revision": "5e4d3c2", "deployedAt": "2026-11-29T11:30:00Z", "note": "search:3.2.0"}
+      ]
+    }},
+    "prometheus": {
+      "http_request_duration_seconds": {"resultType": "matrix", "result": [{"metric": {"service": "search"}, "values": [[1796314200, "0.21"], [1796314800, "0.24"], [1796315100, "0.38"], [1796315400, "1.62"], [1796316000, "1.71"]]}]},
+      "http_requests_total": {"resultType": "matrix", "result": [{"metric": {"service": "search"}, "values": [[1796314200, "41.8"], [1796314800, "42.6"], [1796315100, "41.9"], [1796315400, "42.3"], [1796316000, "42.1"]]}]},
+      "container_cpu_usage_seconds_total": {"resultType": "vector", "result": [{"metric": {"pod": "search-6f7b-a1"}, "value": [1796316000, "0.31"]}, {"metric": {"pod": "search-6f7b-b2"}, "value": [1796316000, "0.29"]}, {"metric": {"pod": "search-6f7b-c3"}, "value": [1796316000, "0.33"]}]}
+    }
+  },
+  "note": "Demo-only scenario (not an eval): the evidence points at an upstream service the agent cannot see, so the report is low confidence."
+}

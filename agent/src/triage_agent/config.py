@@ -16,6 +16,7 @@ class Settings:
     argocd_namespace: str = "argocd"
     slack_webhook_url: str | None = None
     max_log_lines: int = 200
+    demo: bool = False  # serve recorded reports for the UI; no cluster or API key needed
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -27,4 +28,5 @@ class Settings:
             argocd_namespace=os.getenv("ARGOCD_NAMESPACE", cls.argocd_namespace),
             slack_webhook_url=os.getenv("SLACK_WEBHOOK_URL") or None,
             max_log_lines=int(os.getenv("TRIAGE_MAX_LOG_LINES", cls.max_log_lines)),
+            demo=os.getenv("TRIAGE_DEMO", "").lower() in ("1", "true", "yes"),
         )

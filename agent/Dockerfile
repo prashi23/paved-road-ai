@@ -3,6 +3,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.8.0 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
+COPY demo/reports.json ./demo/reports.json
 RUN uv venv /opt/venv && VIRTUAL_ENV=/opt/venv uv pip install --no-cache .
 
 FROM python:3.13-slim

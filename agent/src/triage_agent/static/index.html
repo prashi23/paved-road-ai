@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>paved-road-ai incident viewer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="static/app.css">
+  <script src="static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#detail">Skip to report</a>
+
+  <header class="top">
+    <div class="brand">
+      <span class="brand-name">paved-road-ai</span>
+      <span class="tagline">Triage reports from the AI on-call agent, one per firing alert</span>
+    </div>
+    <span class="mode" id="mode" hidden></span>
+  </header>
+
+  <p class="sr-only" id="announcer" role="status" aria-live="polite"></p>
+
+  <main class="shell">
+    <nav class="rail" aria-label="Triage reports">
+      <div class="rail-head">
+        <h2 class="rail-title">Incidents</h2>
+        <span class="rail-status" id="poll-status" aria-live="polite"></span>
+      </div>
+      <ul class="reports" id="reports"></ul>
+      <p class="readonly">
+        <span class="readonly-mark" aria-hidden="true"></span>
+        The agent is read-only. Its Kubernetes role can only get and list pods, logs, events,
+        deployments and Argo CD apps, so it suggests fixes and a person applies them.
+      </p>
+    </nav>
+
+    <section class="detail" id="detail" tabindex="-1" aria-label="Report detail">
+      <div class="placeholder">Loading reports…</div>
+    </section>
+  </main>
+
+  <template id="tpl-empty">
+    <div class="empty">
+      <h1 class="empty-title">No triage reports yet</h1>
+      <p>When an alert fires, Alertmanager sends it to the agent. The agent investigates with its
+        read-only tools and its report appears here. This page checks for new reports every 5 seconds.</p>
+      <p>To trigger one on the local cluster:</p>
+      <pre class="code"><code>make demo-service   # scaffold and deploy a sample service
+make break          # make it return errors for 4 minutes</code></pre>
+      <p class="muted">HighErrorRate fires after about 2 minutes of errors.
+        To look around without a cluster, run <code>make ui-demo</code>.</p>
+    </div>
+  </template>
+</body>
+</html>

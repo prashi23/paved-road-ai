@@ -47,6 +47,7 @@ class Evidence(BaseModel):
 
 class TriageReport(BaseModel):
     alert: str
+    namespace: str | None = None
     summary: str
     root_cause: str
     confidence: Confidence
@@ -65,6 +66,8 @@ class ToolCallRecord(BaseModel):
     input: dict
     is_error: bool = False
     output_chars: int = 0
+    turn: int = 0  # calls with the same turn were requested together, in parallel
+    output_preview: str = ""  # start of the tool output (or the error), for the UI timeline
 
 
 TriageReport.model_rebuild()

@@ -5,7 +5,8 @@ TEAM ?= platform
 TAG ?= dev
 
 .PHONY: help tools-check cluster bootstrap agent-secret agent-image demo-service build-service \
-        deploy-local break reports test lint policy-test evals down
+        deploy-local break reports test lint policy-test evals down \
+        ui-demo demo-reports static-demo
 
 help:  ## show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -56,6 +57,15 @@ break:  ## make the demo service return errors, so the agent has something to tr
 reports:  ## show the agent's triage reports
 	kubectl -n triage-agent port-forward svc/triage-agent 18081:80 >/dev/null 2>&1 & \
 	  pf=$$!; sleep 2; curl -s localhost:18081/reports | python3 -m json.tool; kill $$pf
+
+ui-demo:  ## incident viewer on http://localhost:8080 with recorded incidents (no cluster, no API key)
+	cd agent && TRIAGE_DEMO=1 uv run uvicorn triage_agent.server:create_app --factory --host 127.0.0.1 --port 8080
+
+demo-reports:  ## rebuild agent/demo/reports.json from the scenarios (scripted model, no API key)
+	cd agent && uv run python demo/build_reports.py
+
+static-demo:  ## write a server-less copy of the incident viewer to agent/dist/static-demo/
+	cd agent && uv run python demo/build_static.py
 
 test:  ## unit tests (no cluster, no API key)
 	cd agent && uv run pytest -q

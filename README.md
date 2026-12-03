@@ -7,6 +7,8 @@ A small **internal developer platform** with an **AI on-call engineer** built in
 
 Everything runs locally on a `kind` cluster, at no cloud cost.
 
+![Incident viewer](docs/screenshot.png)
+
 ```
  developer ──► paved new checkout --team payments
                     │  (renders template, adds Argo CD app)
@@ -50,6 +52,13 @@ make cluster         # create the kind cluster
 make bootstrap       # install Argo CD, Kyverno, Prometheus stack, triage agent
 make demo-service    # scaffold + deploy a sample service
 make break           # make the sample service fail, then watch the agent triage it
+```
+
+To see the incident viewer with recorded incidents, without a cluster or an API key:
+
+```bash
+make ui-demo         # then open http://localhost:8080
+make static-demo     # or write a server-less copy to agent/dist/static-demo/
 ```
 
 To run the agent's tests without a cluster or an API key:
