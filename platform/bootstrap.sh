@@ -42,7 +42,7 @@ if [[ -n "${REPO_URL:-}" ]]; then
   echo "==> Argo CD root app -> ${REPO_URL}"
   sed "s#REPO_URL#${REPO_URL}#" "${ROOT}/platform/argocd/root-app.yaml" | kubectl apply -f -
 else
-  echo "==> Skipping Argo CD root app (set REPO_URL=https://github.com/<you>/paved-road-ai.git)"
+  echo "==> Skipping Argo CD root app (set REPO_URL=https://github.com/prashi23/paved-road-ai.git, or your fork)"
 fi
 
 echo "==> Triage agent"
