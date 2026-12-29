@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash   # turns on pipefail, so a failure piped into tee still fails the step
+
 jobs:
   cluster:
     runs-on: ubuntu-latest
@@ -89,6 +93,7 @@ jobs:
       - name: Summary
         if: always()
         run: |
+          set +e
           {
             echo "## Cluster run"
             echo "Commit \`${GITHUB_SHA}\`"

@@ -31,7 +31,15 @@ helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheu
 echo "==> Kyverno"
 helm upgrade --install kyverno kyverno/kyverno \
   --version "${KYVERNO_CHART_VERSION}" --namespace kyverno --create-namespace --wait
-kubectl apply -f "${ROOT}/policies/kyverno/"
+# Helm can return before Kyverno's webhook accepts connections, so retry for up to a minute.
+for attempt in {1..12}; do
+  kubectl apply -f "${ROOT}/policies/kyverno/" && break
+  if [[ "${attempt}" == 12 ]]; then
+    echo "Kyverno did not accept the policies" >&2
+    exit 1
+  fi
+  sleep 5
+done
 
 echo "==> Argo CD"
 helm upgrade --install argocd argo/argo-cd \
