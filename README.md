@@ -67,11 +67,13 @@ To run the agent's tests without a cluster or an API key:
 make test
 ```
 
-**Does it run?** Yes: see [a real run](docs/proof-run.md), or start the `e2e` workflow yourself.
+**Does it run?** Yes: see [a real run](docs/proof-run.md), or start the `e2e` workflow yourself. The agent solved both recorded incidents with an open model (Qwen 3.5 9b); [scores and misses](docs/proof-run.md#the-agent-with-a-real-model) are in the same file.
 
 ## Configuration
 
 The agent reads `ANTHROPIC_API_KEY` from a Kubernetes secret (`make agent-secret`). It never writes to the cluster: its RBAC role is read-only.
+
+To use an open model instead of Claude, set `TRIAGE_MODEL=ollama/<name>`, and `OLLAMA_HOST` if [Ollama](https://ollama.com) is not on `127.0.0.1:11434`. No API key is needed.
 
 ## Roadmap
 
@@ -79,7 +81,7 @@ The agent reads `ANTHROPIC_API_KEY` from a Kubernetes secret (`make agent-secret
 - [x] Service template + scaffolder + Argo CD app-of-apps
 - [x] Kyverno policies with CI tests
 - [ ] OpenTelemetry traces for each agent run
-- [ ] Run the evals in CI against recorded incidents
+- [x] Run the evals in CI against recorded incidents
 - [ ] Backstage software catalog + template
 - [ ] Run on EKS (see the secure-landing-zone project)
 
