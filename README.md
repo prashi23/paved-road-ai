@@ -67,6 +67,8 @@ To run the agent's tests without a cluster or an API key:
 make test
 ```
 
+**Does it run?** Yes: see [a real run](docs/proof-run.md), or start the `e2e` workflow yourself.
+
 ## Configuration
 
 The agent reads `ANTHROPIC_API_KEY` from a Kubernetes secret (`make agent-secret`). It never writes to the cluster: its RBAC role is read-only.
