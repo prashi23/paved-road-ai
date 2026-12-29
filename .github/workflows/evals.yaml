@@ -1,0 +1,39 @@
+# Scores the agent against the recorded incidents using the real model. Needs the ANTHROPIC_API_KEY secret.
+name: evals
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Run evals
+        working-directory: agent
+        run: |
+          test -n "$ANTHROPIC_API_KEY" || { echo "::error::Add the ANTHROPIC_API_KEY repository secret first"; exit 1; }
+          set -o pipefail
+          uv run python evals/run_evals.py | tee evals-output.txt
+      - name: Summary
+        if: always()
+        working-directory: agent
+        run: |
+          { echo "## Agent evals"; echo "Commit \`${GITHUB_SHA}\`"; echo '```'; cat evals-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: |
+            agent/evals/results/
+            agent/evals-output.txt
+          retention-days: 90

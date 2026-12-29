@@ -1,0 +1,110 @@
+# Proof that the platform runs: a real kind cluster, a real alert, and (with an API key) a real report.
+#
+# Pull requests: everything except the model call, so no key is needed.
+# "Run workflow" with the ANTHROPIC_API_KEY secret set: the agent triages the alert with Claude.
+name: e2e
+
+on:
+  pull_request:
+    paths: ["platform/**", "policies/**", "templates/**", "scaffolder/**", "agent/**", "Makefile", ".github/workflows/e2e.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.ANTHROPIC_API_KEY || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Create the cluster
+        run: |
+          mkdir -p proof
+          make cluster
+          kubectl get nodes -o wide | tee proof/nodes.txt
+
+      - name: Store the agent's key (a placeholder when none is set)
+        run: |
+          kubectl create namespace triage-agent
+          kubectl -n triage-agent create secret generic anthropic --from-literal=api-key="${API_KEY:-placeholder}"
+
+      - name: Install the platform
+        run: make bootstrap
+
+      - name: Policies reject a workload that breaks the rules
+        run: |
+          kubectl create namespace policy-check
+          if kubectl -n policy-check create deployment bad --image=nginx:latest > proof/policy-rejection.txt 2>&1; then
+            echo "expected Kyverno to reject this deployment"; exit 1
+          fi
+          cat proof/policy-rejection.txt
+          grep -q "denied the request" proof/policy-rejection.txt
+
+      - name: Scaffold and deploy a service
+        run: |
+          make demo-service
+          kubectl -n demo rollout status deploy/demo --timeout=180s
+          kubectl -n triage-agent rollout status deploy/triage-agent --timeout=180s
+          kubectl get pods -A | tee proof/pods.txt
+
+      - name: Wait for Prometheus to scrape the service
+        run: |
+          for _ in $(seq 60); do
+            n=$(curl -s localhost:30090/api/v1/query --data-urlencode 'query=count(up{namespace="demo"} == 1)' | jq -r '.data.result[0].value[1] // "0"')
+            [ "$n" -ge 1 ] && exit 0
+            sleep 5
+          done
+          echo "demo was never scraped"; exit 1
+
+      - name: Break the service until the alert reaches the agent
+        run: |
+          make break &
+          for _ in $(seq 84); do
+            curl -s localhost:30090/api/v1/alerts | jq '[.data.alerts[] | select(.labels.alertname == "HighErrorRate")]' > proof/alert.json
+            kubectl -n triage-agent logs deploy/triage-agent --tail=-1 > proof/agent.log
+            if jq -e 'any(.state == "firing")' proof/alert.json >/dev/null && grep -q 'POST /alertmanager.* 202' proof/agent.log; then
+              jq . proof/alert.json; exit 0
+            fi
+            sleep 5
+          done
+          echo "the alert did not reach the agent"; cat proof/alert.json proof/agent.log; exit 1
+
+      - name: Wait for Claude's report
+        if: env.API_KEY != ''
+        run: |
+          kubectl -n triage-agent port-forward svc/triage-agent 18081:80 >/dev/null 2>&1 &
+          for _ in $(seq 60); do
+            curl -s localhost:18081/reports > proof/reports.json || true
+            jq -e 'any(.[]; .alert == "HighErrorRate")' proof/reports.json >/dev/null 2>&1 && break
+            sleep 5
+          done
+          jq -e 'any(.[]; .alert == "HighErrorRate" and .stop == "report_submitted")' proof/reports.json
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Cluster run"
+            echo "Commit \`${GITHUB_SHA}\`"
+            echo; echo "### Pods"; echo '```'; cat proof/pods.txt; echo '```'
+            echo "### Policy rejection"; echo '```'; cat proof/policy-rejection.txt; echo '```'
+            echo "### Alert"; echo '```json'; cat proof/alert.json; echo '```'
+            if [ -n "$API_KEY" ]; then
+              echo "### Report written by the model"; echo '```json'; jq . proof/reports.json; echo '```'
+            else
+              echo "_No API key in this run: the alert reached the agent, but no model was called._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cluster-proof
+          path: proof/
+          retention-days: 90
