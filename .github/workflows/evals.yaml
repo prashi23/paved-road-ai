@@ -1,38 +1,57 @@
-# Scores the agent against the recorded incidents using the real model. Needs the ANTHROPIC_API_KEY secret.
+# Scores the agent against the recorded incidents. Free by default: an open model runs on the GitHub runner itself.
+# Start it by hand with a Claude model name to use the API instead (needs the ANTHROPIC_API_KEY secret).
 name: evals
 
 on:
   workflow_dispatch:
+    inputs:
+      models:
+        description: JSON list of models. "ollama/<name>" runs an open model on the runner.
+        default: '["ollama/qwen3.5:4b", "ollama/qwen3.5:9b"]'
 
 permissions:
   contents: read
 
 jobs:
   evals:
+    name: ${{ matrix.model }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      TRIAGE_MODEL: ${{ matrix.model }}
+      OLLAMA_VERSION: 0.40.26
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
+      - name: Start the open model
+        if: startsWith(matrix.model, 'ollama/')
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          for _ in $(seq 30); do curl -sf localhost:11434/api/version && break; sleep 1; done
+          ollama pull "${TRIAGE_MODEL#ollama/}"
+          ollama list
       - name: Run evals
         working-directory: agent
+        env:
+          ANTHROPIC_API_KEY: ${{ !startsWith(matrix.model, 'ollama/') && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
-          test -n "$ANTHROPIC_API_KEY" || { echo "::error::Add the ANTHROPIC_API_KEY repository secret first"; exit 1; }
           set -o pipefail
           uv run python evals/run_evals.py | tee evals-output.txt
       - name: Summary
         if: always()
         working-directory: agent
         run: |
-          { echo "## Agent evals"; echo "Commit \`${GITHUB_SHA}\`"; echo '```'; cat evals-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## Evals: $TRIAGE_MODEL"; echo "Commit \`${GITHUB_SHA}\`"; echo '```'; cat evals-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: eval-results
+          name: eval-results-${{ strategy.job-index }}
           path: |
             agent/evals/results/
             agent/evals-output.txt

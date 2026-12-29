@@ -2,23 +2,24 @@
 
 Each scenario in scenarios/ holds an alert, the cluster data the tools will return, and
 keywords the root cause must mention. Tools are served from recorded data, so no cluster
-is needed, but this DOES call the Claude API and costs money (roughly a few cents per
-scenario). Run it on purpose:
+is needed. By default this calls the Claude API and costs money (roughly a few cents per
+scenario). To run it for free on an open model served by Ollama, set TRIAGE_MODEL:
 
     uv run python evals/run_evals.py
+    TRIAGE_MODEL=ollama/qwen3.5:9b uv run python evals/run_evals.py
 """
 
 from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
-
-import anthropic
 
 from triage_agent.agent import TriageAgent
 from triage_agent.config import Settings
 from triage_agent.models import Alert
+from triage_agent.ollama import client_for
 from triage_agent.tools import RecordedBackend, ToolExecutor
 
 HERE = Path(__file__).parent
@@ -39,19 +40,22 @@ def score(report, expect: dict) -> dict:
 
 
 def main() -> int:
-    client = anthropic.Anthropic()
     settings = Settings.from_env()
+    client = client_for(settings.model)
+    print(f"model: {settings.model}\n")
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
     results = {}
     for path in sorted((HERE / "scenarios").glob("*.json")):
         scenario = json.loads(path.read_text())
         agent = TriageAgent(client, ToolExecutor(RecordedBackend(scenario["cluster"])), settings)
+        started = time.monotonic()
         report = agent.triage(Alert(**scenario["alert"]))
+        seconds = round(time.monotonic() - started)
         results[path.stem] = score(report, scenario["expect"])
         (out_dir / f"{path.stem}.json").write_text(report.model_dump_json(indent=2))
         status = "PASS" if results[path.stem]["passed"] else "FAIL"
-        print(f"{status}  {path.stem}  {results[path.stem]}")
+        print(f"{status}  {path.stem}  {seconds}s  {results[path.stem]}", flush=True)
     passed = sum(r["passed"] for r in results.values())
     print(f"\n{passed}/{len(results)} scenarios passed")
     (out_dir / "summary.json").write_text(json.dumps(results, indent=2))

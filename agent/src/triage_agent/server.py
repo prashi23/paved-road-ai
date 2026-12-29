@@ -46,13 +46,12 @@ def create_app(agent: TriageAgent | None = None, settings: Settings | None = Non
 
     def get_agent() -> TriageAgent:
         if state["agent"] is None:
-            import anthropic
-
+            from .ollama import client_for
             from .tools import LiveBackend, ToolExecutor
 
             backend = LiveBackend(settings.prometheus_url, settings.argocd_namespace)
             state["agent"] = TriageAgent(
-                anthropic.Anthropic(), ToolExecutor(backend, settings.max_log_lines), settings
+                client_for(settings.model), ToolExecutor(backend, settings.max_log_lines), settings
             )
         return state["agent"]
 
