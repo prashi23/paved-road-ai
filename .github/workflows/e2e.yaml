@@ -6,7 +6,7 @@ name: e2e
 
 on:
   pull_request:
-    paths: ["platform/**", "policies/**", "templates/**", "scaffolder/**", "agent/**", "Makefile", ".github/workflows/e2e.yaml"]
+    paths: ["platform/**", "policies/**", "templates/**", "scaffolder/**", "gameday/**", "agent/**", "Makefile", ".github/workflows/e2e.yaml"]
   workflow_dispatch:
 
 permissions:
@@ -70,7 +70,7 @@ jobs:
         run: |
           make break &
           for _ in $(seq 84); do
-            curl -s localhost:30090/api/v1/alerts | jq '[.data.alerts[] | select(.labels.alertname == "HighErrorRate")]' > proof/alert.json
+            curl -s localhost:30090/api/v1/alerts | jq '[.data.alerts[] | select(.labels.alertname == "ErrorBudgetBurnFast")]' > proof/alert.json
             kubectl -n triage-agent logs deploy/triage-agent --tail=-1 > proof/agent.log
             if jq -e 'any(.state == "firing")' proof/alert.json >/dev/null && grep -q 'POST /alertmanager.* 202' proof/agent.log; then
               jq . proof/alert.json; exit 0
@@ -85,10 +85,10 @@ jobs:
           kubectl -n triage-agent port-forward svc/triage-agent 18081:80 >/dev/null 2>&1 &
           for _ in $(seq 60); do
             curl -s localhost:18081/reports > proof/reports.json || true
-            jq -e 'any(.[]; .alert == "HighErrorRate")' proof/reports.json >/dev/null 2>&1 && break
+            jq -e 'any(.[]; .alert == "ErrorBudgetBurnFast")' proof/reports.json >/dev/null 2>&1 && break
             sleep 5
           done
-          jq -e 'any(.[]; .alert == "HighErrorRate" and .stop == "report_submitted")' proof/reports.json
+          jq -e 'any(.[]; .alert == "ErrorBudgetBurnFast" and .stop == "report_submitted")' proof/reports.json
 
       - name: Summary
         if: always()
@@ -111,5 +111,38 @@ jobs:
         if: always()
         with:
           name: cluster-proof
+          path: proof/
+          retention-days: 90
+
+  # Breaks the service on purpose and measures what users see. By hand only: it starts with an hour of
+  # healthy traffic, because the alert looks back an hour.
+  gameday:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the platform and a service
+        run: |
+          make cluster
+          kubectl create namespace triage-agent
+          kubectl -n triage-agent create secret generic anthropic --from-literal=api-key=placeholder
+          make bootstrap
+          make demo-service
+          kubectl -n demo rollout status deploy/demo --timeout=180s
+      - name: Game day
+        run: make gameday
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## Game day"; echo "Commit \`${GITHUB_SHA}\`"; echo; cat proof/results.md; } >> "$GITHUB_STEP_SUMMARY"
+          kubectl get pods -A -o wide > proof/pods.txt
+          kubectl get events -n demo --sort-by=.lastTimestamp > proof/events.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gameday
           path: proof/
           retention-days: 90

@@ -1,0 +1,72 @@
+# promtool unit tests for k8s/alerts.yaml. Run with: make slo-test
+rule_files: [rules.yaml]
+evaluation_interval: 15s
+tests:
+  # The page needs 2% of the budget to be gone, so after a healthy hour 50% errors take about 9 minutes.
+  - name: 50% errors after a healthy hour page between 8 and 10 minutes in
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{service="__NAME__",path="/",status="200"}'
+        values: '0+300x240 72150+150x60'
+      - series: 'http_requests_total{service="__NAME__",path="/",status="500"}'
+        values: '0+0x240 150+150x60'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ErrorBudgetBurnFast"})
+        eval_time: 68m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="ErrorBudgetBurnFast",sli="availability",severity="page"})
+        eval_time: 70m
+        exp_samples: [{value: 1, labels: '{}'}]
+
+  - name: a steady 0.4% error rate is inside the budget and stays quiet
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="__NAME__",path="/",status="200"}'
+        values: '0+996x420'
+      - series: 'http_requests_total{service="__NAME__",path="/",status="500"}'
+        values: '0+4x420'
+    promql_expr_test:
+      - expr: count(ALERTS)
+        eval_time: 7h
+        exp_samples: []
+      - expr: round(slo:burn_rate:6h{sli="availability"}, 0.01)
+        eval_time: 7h
+        exp_samples: [{value: 0.8, labels: '{service="__NAME__",sli="availability"}'}]
+
+  - name: a slow 4% leak raises a ticket, not a page
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="__NAME__",path="/",status="200"}'
+        values: '0+960x420'
+      - series: 'http_requests_total{service="__NAME__",path="/",status="500"}'
+        values: '0+40x420'
+    promql_expr_test:
+      - expr: count by (alertname, severity) (ALERTS)
+        eval_time: 7h
+        exp_samples: [{value: 1, labels: '{alertname="ErrorBudgetBurnSlow",severity="ticket"}'}]
+
+  - name: healthy health checks do not hide failing user requests
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="__NAME__",path="/healthz",status="200"}'
+        values: '0+9000x70'
+      - series: 'http_requests_total{service="__NAME__",path="/",status="500"}'
+        values: '0+100x70'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ErrorBudgetBurnFast"})
+        eval_time: 65m
+        exp_samples: [{value: 1, labels: '{}'}]
+
+  - name: slow responses page on the latency SLO alone
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{service="__NAME__",path="/",le="0.5"}'
+        values: '0+50x70'
+      - series: 'http_request_duration_seconds_count{service="__NAME__",path="/"}'
+        values: '0+100x70'
+      - series: 'http_requests_total{service="__NAME__",path="/",status="200"}'
+        values: '0+100x70'
+    promql_expr_test:
+      - expr: count by (sli) (ALERTS{alertname="ErrorBudgetBurnFast"})
+        eval_time: 65m
+        exp_samples: [{value: 1, labels: '{sli="latency"}'}]
