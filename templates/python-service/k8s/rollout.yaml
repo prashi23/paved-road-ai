@@ -45,6 +45,12 @@ spec:
           env:
             - name: CHAOS_ENABLED
               value: "true"
+          # Keep serving for a moment after shutdown starts. Nodes take a second or so to stop sending
+          # traffic to a pod, and requests that arrive after it has closed are lost.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           readinessProbe:
             httpGet:
               path: /healthz

@@ -7,7 +7,8 @@ Drills, under constant traffic:
   baseline     nothing is broken (checks the measurement itself)
   pod-delete   one pod is deleted, five times over
   node-drain   a node that runs the service is drained
-  good-release a healthy release goes out (a gate that blocks everything would be useless)
+  good-release five healthy releases go out, one after another (a gate that blocks everything
+               would be useless)
   bad-release  a release that fails half its requests goes out; the canary check must stop it
 
 Writes results.json, results.md and load.jsonl (every second of traffic).
@@ -30,6 +31,7 @@ WINDOW_S = 30 * 24 * 3600
 SETTLE_S = 6          # the load generator prints a second about 4 s after it ends
 IMPACT_LIMIT_S = 180  # from the first failed request of a bad release to the last
 POD_DELETES = 5
+GOOD_RELEASES = 5
 BAD = ("http_5xx", "http_other", "no_response")
 
 
@@ -151,10 +153,11 @@ def node_drain(c: Cluster) -> dict:
 
 
 def good_release(c: Cluster) -> dict:
-    c.release(DRILL="good-release")
-    c.wait_ready()
-    time.sleep(10)
-    return {}
+    for number in range(1, GOOD_RELEASES + 1):
+        c.release(DRILL=f"good-release-{number}")
+        c.wait_ready()
+        time.sleep(10)
+    return {"releases": GOOD_RELEASES}
 
 
 def bad_release(c: Cluster) -> dict:
@@ -164,7 +167,7 @@ def bad_release(c: Cluster) -> dict:
         message = c.rollout()["status"].get("message", "")
         time.sleep(20)
     finally:
-        c.release(DRILL="good-release")   # what reverting the commit would do
+        c.release(DRILL=f"good-release-{GOOD_RELEASES}")   # what reverting the commit would do
         c.wait_ready()
     return {"abort_reason": message}
 

@@ -38,7 +38,7 @@ They replace two fixed thresholds: 5% errors for 2 minutes, and p95 above 1 s. T
 | Nothing broken | No failed requests |
 | One pod deleted, five times | No failed requests |
 | A node drained | No failed requests |
-| A healthy release | Goes out, with no failed requests |
+| Five healthy releases | All go out, with no failed requests |
 | A release that fails half its requests | Rolled back by itself, with under 3 minutes of errors |
 
 After an incident that spends more than 5% of the budget, write a [postmortem](postmortems/TEMPLATE.md).

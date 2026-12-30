@@ -132,7 +132,7 @@ jobs:
           path: proof/
           retention-days: 90
 
-  # Breaks the service on purpose and measures what users see. By hand only: it takes about 20 minutes.
+  # Breaks the service on purpose and measures what users see. By hand only: it takes about 25 minutes.
   gameday:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
