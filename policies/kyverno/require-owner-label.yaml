@@ -15,10 +15,14 @@ spec:
         apiVersions: [v1]
         operations: [CREATE, UPDATE]
         resources: [deployments, statefulsets, daemonsets]
+      - apiGroups: [argoproj.io]   # canary releases; without this a Rollout would skip the policy
+        apiVersions: [v1alpha1]
+        operations: [CREATE, UPDATE]
+        resources: [rollouts]
   matchConditions:
     # Platform components manage their own pods; these rules are for team workloads.
     - name: skip-platform-namespaces
-      expression: "!(request.namespace in ['kube-system', 'kyverno', 'monitoring', 'argocd', 'local-path-storage'])"
+      expression: "!(request.namespace in ['kube-system', 'kyverno', 'monitoring', 'argocd', 'argo-rollouts', 'local-path-storage'])"
   validations:
     - expression: >-
         has(object.metadata.labels) && 'owner' in object.metadata.labels && object.metadata.labels['owner'] != ''

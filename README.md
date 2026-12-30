@@ -3,6 +3,7 @@
 A small **internal developer platform** with an **AI on-call engineer** built in.
 
 - **Paved road:** one command scaffolds a new service (container, Kubernetes manifests, metrics, alerts). Argo CD deploys it with GitOps, and Kyverno blocks anything that breaks platform policy.
+- **Canary releases:** a new version gets a third of the traffic first, and is rolled back by itself if its requests fail.
 - **SLOs by default:** every service starts with error-budget alerts, unit tests for those alerts and a runbook ([how they work](docs/slo.md)).
 - **AI triage agent:** when an alert fires, Alertmanager calls the agent. The agent uses Claude with read-only tools (Prometheus queries, pod logs and events, Argo CD deploy history) to find the likely root cause. It posts a structured report with evidence and a suggested fix.
 
@@ -41,7 +42,7 @@ Everything runs locally on a `kind` cluster, at no cloud cost.
 | [`policies/kyverno/`](policies/kyverno/) | Policy-as-code (Kyverno 1.20 `ValidatingPolicy`, CEL): resource limits, no `:latest`, non-root, owner label |
 | [`apps/`](apps/) | Argo CD `Application` manifests (app-of-apps) |
 | [`services/`](services/) | Services created by the scaffolder |
-| [`gameday/`](gameday/) | Failure drills under load: pod delete, node drain, bad release and rollback |
+| [`gameday/`](gameday/) | Failure drills under load: pod delete, node drain, good and bad releases |
 | [`docs/`](docs/) | Architecture and design notes |
 
 ## Quick start
@@ -51,10 +52,10 @@ Prerequisites: Docker, `kind`, `kubectl`, `helm`, `uv`.
 ```bash
 make tools-check     # verify prerequisites
 make cluster         # create the kind cluster
-make bootstrap       # install Argo CD, Kyverno, Prometheus stack, triage agent
+make bootstrap       # install Argo CD, Argo Rollouts, Kyverno, Prometheus stack, triage agent
 make demo-service    # scaffold + deploy a sample service
 make break           # make the sample service fail, then watch the agent triage it
-make gameday         # break it in four ways and measure what users see (about 80 minutes)
+make gameday         # break it on purpose and measure what users see
 ```
 
 To see the incident viewer with recorded incidents, without a cluster or an API key:

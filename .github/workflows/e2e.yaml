@@ -50,10 +50,28 @@ jobs:
           cat proof/policy-rejection.txt
           grep -q "denied the request" proof/policy-rejection.txt
 
+      - name: Policies also reject a canary Rollout that breaks the rules
+        run: |
+          cat > /tmp/bad-rollout.yaml <<'YAML'
+          apiVersion: argoproj.io/v1alpha1
+          kind: Rollout
+          metadata: {name: bad, namespace: policy-check}
+          spec:
+            selector: {matchLabels: {app: bad}}
+            template:
+              metadata: {labels: {app: bad}}
+              spec: {containers: [{name: app, image: "nginx:latest"}]}
+          YAML
+          if kubectl apply -f /tmp/bad-rollout.yaml > proof/rollout-rejection.txt 2>&1; then
+            echo "expected Kyverno to reject this Rollout"; exit 1
+          fi
+          cat proof/rollout-rejection.txt
+          grep -q "denied the request" proof/rollout-rejection.txt
+
       - name: Scaffold and deploy a service
         run: |
           make demo-service
-          kubectl -n demo rollout status deploy/demo --timeout=180s
+          kubectl -n demo wait --for=jsonpath='{.status.phase}'=Healthy rollout/demo --timeout=180s
           kubectl -n triage-agent rollout status deploy/triage-agent --timeout=180s
           kubectl get pods -A | tee proof/pods.txt
 
@@ -114,12 +132,11 @@ jobs:
           path: proof/
           retention-days: 90
 
-  # Breaks the service on purpose and measures what users see. By hand only: it starts with an hour of
-  # healthy traffic, because the alert looks back an hour.
+  # Breaks the service on purpose and measures what users see. By hand only: it takes about 20 minutes.
   gameday:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -131,7 +148,7 @@ jobs:
           kubectl -n triage-agent create secret generic anthropic --from-literal=api-key=placeholder
           make bootstrap
           make demo-service
-          kubectl -n demo rollout status deploy/demo --timeout=180s
+          kubectl -n demo wait --for=jsonpath='{.status.phase}'=Healthy rollout/demo --timeout=180s
       - name: Game day
         run: make gameday
       - name: Summary
@@ -140,6 +157,7 @@ jobs:
           { echo "## Game day"; echo "Commit \`${GITHUB_SHA}\`"; echo; cat proof/results.md; } >> "$GITHUB_STEP_SUMMARY"
           kubectl get pods -A -o wide > proof/pods.txt
           kubectl get events -n demo --sort-by=.lastTimestamp > proof/events.txt
+          kubectl get analysisruns,rollouts -n demo -o yaml > proof/rollouts.yaml
       - uses: actions/upload-artifact@v4
         if: always()
         with:

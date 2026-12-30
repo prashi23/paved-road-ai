@@ -3,7 +3,8 @@ kind: Kustomization
 namespace: __NAME__
 resources:
   - namespace.yaml
-  - deployment.yaml
+  - canary-analysis.yaml
+  - rollout.yaml
   - service.yaml
   - servicemonitor.yaml
   - alerts.yaml

@@ -5,11 +5,13 @@
 
 Drills, under constant traffic:
   baseline     nothing is broken (checks the measurement itself)
-  pod-delete   one pod is deleted
+  pod-delete   one pod is deleted, five times over
   node-drain   a node that runs the service is drained
-  bad-release  a release that fails half its requests goes out; the burn-rate alert triggers a rollback
+  good-release a healthy release goes out (a gate that blocks everything would be useless)
+  bad-release  a release that fails half its requests goes out; the canary check must stop it
 
-Writes results.json and results.md. The exit code is 1 if a drill misses its target.
+Writes results.json, results.md and load.jsonl (every second of traffic).
+The exit code is 1 if a drill misses its target.
 """
 
 from __future__ import annotations
@@ -19,14 +21,15 @@ import json
 import subprocess
 import sys
 import time
-import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AVAILABILITY_TARGET = 0.995
 WINDOW_S = 30 * 24 * 3600
 SETTLE_S = 6          # the load generator prints a second about 4 s after it ends
-DETECT_LIMIT_S = 600  # the fast-burn alert is built to need about 9 minutes at 50% errors
+IMPACT_LIMIT_S = 180  # from the first failed request of a bad release to the last
+POD_DELETES = 5
 BAD = ("http_5xx", "http_other", "no_response")
 
 
@@ -48,12 +51,28 @@ def summarise(rows: list[dict], start: float, end: float) -> dict:
         "budget_spent_pct": round(budget * 100, 3),
         "first_failure": min(bad_seconds, default=None),
         "last_failure": max(bad_seconds, default=None),
+        "user_impact_s": max(bad_seconds) - min(bad_seconds) + 1 if bad_seconds else 0,
     }
 
 
+def healthy(rollout: dict) -> bool:
+    """The newest version is fully out and every replica is available."""
+    status = rollout.get("status", {})
+    return (status.get("phase") == "Healthy"
+            and str(status.get("observedGeneration")) == str(rollout["metadata"]["generation"])
+            and status.get("availableReplicas") == rollout["spec"]["replicas"])
+
+
+def aborted(rollout: dict) -> bool:
+    """The newest version was rejected and only the old one is still running."""
+    status = rollout.get("status", {})
+    return (bool(status.get("abort")) and not status.get("updatedReplicas")
+            and status.get("availableReplicas") == rollout["spec"]["replicas"])
+
+
 class Cluster:
-    def __init__(self, name: str, prometheus: str):
-        self.name, self.prometheus = name, prometheus
+    def __init__(self, name: str):
+        self.name = name
 
     def kubectl(self, *args: str) -> str:
         done = subprocess.run(["kubectl", *args], capture_output=True, text=True)
@@ -65,8 +84,28 @@ class Cluster:
         out = json.loads(self.kubectl("-n", self.name, "get", "pods", "-l", f"app={self.name}", "-o", "json"))
         return [p for p in out["items"] if not p["metadata"].get("deletionTimestamp")]
 
+    def rollout(self) -> dict:
+        return json.loads(self.kubectl("-n", self.name, "get", "rollout", self.name, "-o", "json"))
+
+    def wait_for(self, what: str, check: Callable[[dict], bool], timeout: int = 300) -> None:
+        deadline = time.time() + timeout
+        while not check(rollout := self.rollout()):
+            if time.time() > deadline:
+                status = rollout.get("status", {})
+                raise RuntimeError(f"not {what} after {timeout} s: "
+                                   f"{status.get('phase')} {status.get('message', '')}")
+            time.sleep(2)
+
     def wait_ready(self) -> None:
-        self.kubectl("-n", self.name, "rollout", "status", f"deploy/{self.name}", "--timeout=180s")
+        self.wait_for("healthy", healthy)
+
+    def release(self, **env: str) -> None:
+        """Ship a new version that differs from the current one only in its environment."""
+        current = {"CHAOS_ENABLED": "true", **env}
+        patch = [{"op": "replace", "path": "/spec/template/spec/containers/0/env",
+                  "value": [{"name": k, "value": v} for k, v in current.items()]}]
+        self.kubectl("-n", self.name, "patch", "rollout", self.name, "--type=json",
+                     "-p", json.dumps(patch))
 
     def start_load(self, rps: int) -> None:
         self.stop_load()
@@ -83,19 +122,6 @@ class Cluster:
     def load_rows(self) -> list[dict]:
         return [json.loads(line) for line in self.kubectl("-n", self.name, "logs", "loadgen").splitlines()]
 
-    def paging(self) -> bool:
-        for attempt in range(10):   # one dropped connection must not end an 80-minute run
-            try:
-                with urllib.request.urlopen(f"{self.prometheus}/api/v1/alerts", timeout=5) as response:
-                    alerts = json.load(response)["data"]["alerts"]
-                break
-            except OSError:
-                if attempt == 9:
-                    raise
-                time.sleep(1)
-        return any(a["state"] == "firing" and a["labels"].get("severity") == "page"
-                   and a["labels"].get("service") == self.name for a in alerts)
-
 
 def baseline(c: Cluster) -> dict:
     time.sleep(60)
@@ -103,11 +129,13 @@ def baseline(c: Cluster) -> dict:
 
 
 def pod_delete(c: Cluster) -> dict:
-    c.kubectl("-n", c.name, "delete", "pod", c.pods()[0]["metadata"]["name"], "--wait=false")
-    time.sleep(5)
-    c.wait_ready()
-    time.sleep(20)
-    return {}
+    # Losing requests here depends on timing, so one clean try would prove little.
+    for _ in range(POD_DELETES):
+        c.kubectl("-n", c.name, "delete", "pod", c.pods()[0]["metadata"]["name"], "--wait=false")
+        time.sleep(5)
+        c.wait_ready()
+        time.sleep(10)
+    return {"deletes": POD_DELETES}
 
 
 def node_drain(c: Cluster) -> dict:
@@ -122,29 +150,30 @@ def node_drain(c: Cluster) -> dict:
     return {"pods_on_node": nodes.count(node), "pods": len(nodes)}
 
 
+def good_release(c: Cluster) -> dict:
+    c.release(DRILL="good-release")
+    c.wait_ready()
+    time.sleep(10)
+    return {}
+
+
 def bad_release(c: Cluster) -> dict:
-    if c.paging():
-        raise RuntimeError("an alert is already firing, so detection cannot be timed")
-    released = time.time()
-    c.kubectl("-n", c.name, "set", "env", f"deploy/{c.name}", "CHAOS_ERROR_RATE=0.5")
-    alerted = None
+    c.release(DRILL="bad-release", CHAOS_ERROR_RATE="0.5")
     try:
-        while time.time() - released < DETECT_LIMIT_S * 1.5:
-            if c.paging():
-                alerted = time.time()
-                break
-            time.sleep(2)
+        c.wait_for("rolled back", aborted)
+        message = c.rollout()["status"].get("message", "")
+        time.sleep(20)
     finally:
-        c.kubectl("-n", c.name, "rollout", "undo", f"deploy/{c.name}")
+        c.release(DRILL="good-release")   # what reverting the commit would do
         c.wait_ready()
-    time.sleep(20)
-    return {"released": released, "alerted": alerted}
+    return {"abort_reason": message}
 
 
 DRILLS = {
     "baseline": baseline,
     "pod-delete": pod_delete,
     "node-drain": node_drain,
+    "good-release": good_release,
     "bad-release": bad_release,
 }
 
@@ -155,26 +184,16 @@ def judge(name: str, result: dict) -> list[str]:
         return ["no traffic was measured"]
     if name != "bad-release":
         return [f"{result['failed']} requests failed, target 0"] if result["failed"] else []
-    if result["detect_s"] is None:
-        return ["the alert never fired"]
-    if result["detect_s"] > DETECT_LIMIT_S:
-        return [f"alert took {result['detect_s']} s, target {DETECT_LIMIT_S} s"]
+    if not result["failed"]:
+        return ["the bad release never reached users, so nothing was tested"]
+    if result["user_impact_s"] > IMPACT_LIMIT_S:
+        return [f"users saw errors for {result['user_impact_s']} s, target {IMPACT_LIMIT_S} s"]
     return []
-
-
-def timings(result: dict) -> dict:
-    """Detection and recovery, counted from the first request that failed."""
-    first, alerted = result["first_failure"], result["alerted"]
-    return {
-        "detect_s": round(alerted - first) if first and alerted else None,
-        "rollback_s": round(result["last_failure"] - alerted) if first and alerted else None,
-        "user_impact_s": result["last_failure"] - first + 1 if first else 0,
-    }
 
 
 def markdown(results: dict[str, dict], rps: int, warmup: int) -> str:
     lines = [f"Traffic: {rps} requests a second from inside the cluster, a new connection each time, "
-             f"after {warmup // 60} minutes of healthy traffic.", "",
+             f"after {warmup} s of healthy traffic.", "",
              "| Drill | Requests | Failed | 5xx | No response | Success | 30-day budget spent | Result |",
              "|---|---|---|---|---|---|---|---|"]
     for name, r in results.items():
@@ -184,9 +203,8 @@ def markdown(results: dict[str, dict], rps: int, warmup: int) -> str:
                      f"| {success} | {r['budget_spent_pct']}% | {verdict} |")
     if "bad-release" in results:
         r = results["bad-release"]
-        lines += ["", f"Bad release: alert {r['detect_s']} s after the first failed request, last failed "
-                      f"request {r['rollback_s']} s after the alert, {r['user_impact_s']} s of user impact "
-                      "in total. The script rolls back the moment the alert fires; a person would be slower."]
+        lines += ["", f"Bad release: users saw errors for {r['user_impact_s']} s before the canary check "
+                      "removed it. No person and no script stepped in."]
     return "\n".join(lines) + "\n"
 
 
@@ -195,15 +213,12 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--service", default="demo")
     parser.add_argument("--rps", type=int, default=20)
-    parser.add_argument("--prometheus", default="http://localhost:30090")
     parser.add_argument("--out", type=Path, default=Path("proof"))
-    parser.add_argument("--warmup", type=int, default=3600,
-                        help="seconds of healthy traffic first. The alert looks back an hour, so with less "
-                             "than 3600 it fires sooner than it would on a real service")
+    parser.add_argument("--warmup", type=int, default=60, help="seconds of healthy traffic first")
     parser.add_argument("--drill", action="append", choices=DRILLS, help="run only this drill (repeatable)")
     args = parser.parse_args()
 
-    cluster = Cluster(args.service, args.prometheus)
+    cluster = Cluster(args.service)
     cluster.wait_ready()
     cluster.start_load(args.rps)
     results = {}
@@ -217,14 +232,13 @@ def main() -> int:
             end = time.time()
             time.sleep(SETTLE_S)
             result = {**summarise(cluster.load_rows(), start, end), **extra}
-            if name == "bad-release":
-                result |= timings(result)
             result["missed"] = judge(name, result)
             results[name] = result
             print(json.dumps(result), flush=True)
     finally:
-        cluster.stop_load()
         args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "load.jsonl").write_text("".join(json.dumps(r) + "\n" for r in cluster.load_rows()))
+        cluster.stop_load()
         (args.out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
         (args.out / "results.md").write_text(markdown(results, args.rps, args.warmup))
     print("\n" + (args.out / "results.md").read_text())

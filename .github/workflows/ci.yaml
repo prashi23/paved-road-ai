@@ -73,7 +73,11 @@ jobs:
           kubeconform -strict -summary -ignore-missing-schemas \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-            agent/k8s platform/argocd/root-app.yaml
+            agent/k8s platform/argocd/root-app.yaml platform/kyverno
+          python3 scaffolder/paved.py new schema-check --team platform --repo-url https://example.invalid/repo.git
+          kubectl kustomize services/schema-check/k8s | kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
   images:
     runs-on: ubuntu-latest

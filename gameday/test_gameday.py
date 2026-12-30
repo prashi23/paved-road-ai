@@ -26,18 +26,34 @@ def test_a_full_outage_of_3_6_hours_spends_the_whole_budget():
     assert gameday.summarise(rows, 0, 3.6 * 3600)["budget_spent_pct"] == pytest.approx(100)
 
 
-def test_detection_is_counted_from_the_first_failed_request():
-    result = {"first_failure": 1010, "last_failure": 1100, "alerted": 1070.4, "released": 1000}
-    assert gameday.timings(result) == {"detect_s": 60, "rollback_s": 30, "user_impact_s": 91}
+def test_impact_runs_from_the_first_failure_to_the_last():
+    rows = [{"t": 10, "ok": 1}, {"t": 11, "http_5xx": 1}, {"t": 12, "ok": 1}, {"t": 15, "no_response": 1}]
+    assert gameday.summarise(rows, 0, 20)["user_impact_s"] == 5
+
+
+def rollout(phase="Healthy", generation=3, observed="3", available=2, **status):
+    return {"metadata": {"generation": generation}, "spec": {"replicas": 2},
+            "status": {"phase": phase, "observedGeneration": observed, "availableReplicas": available,
+                       **status}}
+
+
+def test_rollout_states():
+    assert gameday.healthy(rollout())
+    assert not gameday.healthy(rollout(observed="2"))   # the controller has not seen the change yet
+    assert not gameday.healthy(rollout(available=1))
+    assert gameday.aborted(rollout(phase="Degraded", abort=True))
+    assert not gameday.aborted(rollout(phase="Degraded", abort=True, updatedReplicas=1, available=3))
+    assert not gameday.aborted(rollout())
 
 
 @pytest.mark.parametrize("name, result, ok", [
     ("pod-delete", {"requests": 100, "failed": 0}, True),
     ("pod-delete", {"requests": 100, "failed": 1}, False),
+    ("good-release", {"requests": 100, "failed": 1}, False),
     ("baseline", {"requests": 0, "failed": 0}, False),
-    ("bad-release", {"requests": 100, "failed": 40, "detect_s": 520}, True),
-    ("bad-release", {"requests": 100, "failed": 40, "detect_s": 700}, False),
-    ("bad-release", {"requests": 100, "failed": 0, "detect_s": None}, False),
+    ("bad-release", {"requests": 100, "failed": 10, "user_impact_s": 90}, True),
+    ("bad-release", {"requests": 100, "failed": 40, "user_impact_s": 567}, False),
+    ("bad-release", {"requests": 100, "failed": 0, "user_impact_s": 0}, False),
 ])
 def test_targets(name, result, ok):
     assert (gameday.judge(name, result) == []) is ok

@@ -1,0 +1,27 @@
+# Decides whether a new version may replace the old one, from the canary pods' own error rate.
+#   under 5% errors   the release goes on
+#   5% or more twice  the release is aborted and the old version takes all traffic again
+#   no traffic        there is nothing to judge, so the release pauses for a person
+# 5% catches a broken release within a minute or two. Smaller regressions are left to the SLO alerts.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: __NAME__-canary
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: error-rate
+      initialDelay: 45s   # long enough for Prometheus to scrape the new pods
+      interval: 15s
+      count: 4
+      failureLimit: 1
+      inconclusiveLimit: 1
+      successCondition: len(result) > 0 && result[0] < 0.05
+      failureCondition: len(result) > 0 && result[0] >= 0.05
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+          query: |
+            (sum(rate(http_requests_total{service="__NAME__",path!="/healthz",status=~"5..",pod=~"__NAME__-{{args.canary-hash}}-.*"}[1m])) or vector(0))
+              / sum(rate(http_requests_total{service="__NAME__",path!="/healthz",pod=~"__NAME__-{{args.canary-hash}}-.*"}[1m]))

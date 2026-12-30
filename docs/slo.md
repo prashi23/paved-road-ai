@@ -31,15 +31,14 @@ They replace two fixed thresholds: 5% errors for 2 minutes, and p95 above 1 s. T
 
 ## Game day
 
-`make gameday` sends steady traffic from inside the cluster and breaks the service in four ways:
+`make gameday` sends steady traffic from inside the cluster and breaks the service on purpose:
 
 | Drill | Target |
 |---|---|
 | Nothing broken | No failed requests |
-| One pod deleted | No failed requests |
+| One pod deleted, five times | No failed requests |
 | A node drained | No failed requests |
-| A release that fails half its requests | Alert within 10 minutes, then roll back |
-
-It starts with an hour of healthy traffic. The alert looks back an hour, so on a new cluster it would fire much sooner than in real life. The rollback is scripted to start the moment the alert fires, so it measures the system and not a person.
+| A healthy release | Goes out, with no failed requests |
+| A release that fails half its requests | Rolled back by itself, with under 3 minutes of errors |
 
 After an incident that spends more than 5% of the budget, write a [postmortem](postmortems/TEMPLATE.md).

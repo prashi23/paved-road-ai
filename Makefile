@@ -54,7 +54,7 @@ break:  ## make the demo service return errors, so the agent has something to tr
 	  kill $$pf
 	@echo "ErrorBudgetBurnFast fires within minutes. Then run: make reports"
 
-gameday:  ## break the service in four ways and measure what users see (about 80 minutes; see docs/slo.md)
+gameday:  ## break the service in several ways and measure what users see (see docs/slo.md)
 	python3 gameday/gameday.py --service $(NAME) $(GAMEDAY_ARGS)
 
 slo-test:  ## unit-test the SLO alert rules (needs promtool)

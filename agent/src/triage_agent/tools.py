@@ -85,7 +85,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "describe_deployment",
-        "description": "A deployment's replicas, image, resource limits, env var names and conditions.",
+        "description": (
+            "A deployment's (or canary rollout's) replicas, image, resource limits, env var names "
+            "and conditions."
+        ),
         "strict": True,
         "input_schema": _schema({"namespace": NAMESPACE, "name": {"type": "string"}}),
     },
@@ -204,6 +207,32 @@ class RecordedBackend:
         return self._get("deploy_history", app)
 
 
+def describe_rollout(obj: dict[str, Any]) -> dict[str, Any]:
+    """An Argo Rollout in the same shape as a deployment, plus where its canary stands."""
+    spec, status = obj["spec"], obj.get("status", {})
+    return {
+        "replicas": {"desired": spec.get("replicas"), "ready": status.get("readyReplicas"),
+                     "updated": status.get("updatedReplicas")},
+        "canary": {"phase": status.get("phase"), "message": status.get("message"),
+                   "aborted": status.get("abort", False), "stable_hash": status.get("stableRS"),
+                   "newest_hash": status.get("currentPodHash")},
+        "containers": [
+            {
+                "name": c["name"],
+                "image": c["image"],
+                "resources": c.get("resources"),
+                # names only: never send env values (they may hold secrets)
+                "env_names": [e["name"] for e in c.get("env", [])],
+            }
+            for c in spec["template"]["spec"]["containers"]
+        ],
+        "conditions": [
+            {k: c.get(k) for k in ("type", "status", "reason", "message")}
+            for c in status.get("conditions", [])
+        ],
+    }
+
+
 class LiveBackend:
     """Reads from a real cluster (in-cluster config, or your kubeconfig) and Prometheus."""
 
@@ -285,7 +314,15 @@ class LiveBackend:
         ]
 
     def describe_deployment(self, namespace: str, name: str) -> Any:
-        d = self.apps.read_namespaced_deployment(name, namespace)
+        from kubernetes.client.exceptions import ApiException
+
+        try:
+            d = self.apps.read_namespaced_deployment(name, namespace)
+        except ApiException as exc:
+            if exc.status != 404:
+                raise
+            return describe_rollout(self.custom.get_namespaced_custom_object(
+                "argoproj.io", "v1alpha1", namespace, "rollouts", name))
         containers = d.spec.template.spec.containers
         return {
             "replicas": {"desired": d.spec.replicas, "ready": d.status.ready_replicas,

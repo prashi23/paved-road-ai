@@ -18,10 +18,10 @@ def test_creates_service_and_argo_app(repo):
     dest = paved.create_service("checkout", "payments", root=repo,
                                 repo_url="https://github.com/me/paved-road-ai.git")
 
-    deployment = (dest / "k8s" / "deployment.yaml").read_text()
-    assert "name: checkout" in deployment
-    assert "owner: payments" in deployment
-    assert "image: paved-road/checkout:dev" in deployment
+    rollout = (dest / "k8s" / "rollout.yaml").read_text()
+    assert "name: checkout" in rollout
+    assert "owner: payments" in rollout
+    assert "image: paved-road/checkout:dev" in rollout
     assert "__" not in "".join(p.read_text() for p in dest.rglob("*") if p.is_file())
 
     app = (repo / "apps" / "checkout.yaml").read_text()
