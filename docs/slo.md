@@ -42,3 +42,5 @@ They replace two fixed thresholds: 5% errors for 2 minutes, and p95 above 1 s. T
 | A release that fails half its requests | Rolled back by itself, with under 3 minutes of errors |
 
 After an incident that spends more than 5% of the budget, write a [postmortem](postmortems/TEMPLATE.md).
+
+Example: [the bad-release drill](postmortems/2026-12-30-bad-release-drill.md).

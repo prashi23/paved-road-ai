@@ -73,6 +73,8 @@ make test
 
 **Does it run?** Yes: see [a real run](docs/proof-run.md), or start the `e2e` workflow yourself.
 
+**Does it survive a bad release?** The first [game day](docs/slo.md#game-day) lost 5,414 requests to one. With canary releases the same drill lost 196. The [postmortem](docs/postmortems/2026-12-30-bad-release-drill.md) has the details.
+
 ## Configuration
 
 The agent reads `ANTHROPIC_API_KEY` from a Kubernetes secret (`make agent-secret`). It never writes to the cluster: its RBAC role is read-only.
