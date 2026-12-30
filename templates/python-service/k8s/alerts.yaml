@@ -1,3 +1,8 @@
+# SLOs over 30 days (docs/slo.md):
+#   availability  99.5% of requests do not return 5xx
+#   latency       99% of requests finish within 500 ms
+# Alerts fire on burn rate: how many times faster than sustainable the error budget is being spent.
+# Health checks are left out, because they are not user traffic and would hide real errors.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -7,26 +12,67 @@ metadata:
 spec:
   groups:
     - name: __NAME__.slo
+      interval: 15s
       rules:
-        - alert: HighErrorRate
+        - record: slo:burn_rate:5m
+          labels: {service: __NAME__, sli: availability}
           expr: |
-            sum(rate(http_requests_total{service="__NAME__",status=~"5.."}[2m]))
-              / sum(rate(http_requests_total{service="__NAME__"}[2m])) > 0.05
-          for: 2m
+            (sum(rate(http_requests_total{service="__NAME__",path!="/healthz",status=~"5.."}[5m])) or vector(0))
+              / sum(rate(http_requests_total{service="__NAME__",path!="/healthz"}[5m])) / 0.005
+        - record: slo:burn_rate:5m
+          labels: {service: __NAME__, sli: latency}
+          expr: |
+            (1 - sum(rate(http_request_duration_seconds_bucket{service="__NAME__",path!="/healthz",le="0.5"}[5m]))
+              / sum(rate(http_request_duration_seconds_count{service="__NAME__",path!="/healthz"}[5m]))) / 0.01
+        - record: slo:burn_rate:30m
+          labels: {service: __NAME__, sli: availability}
+          expr: |
+            (sum(rate(http_requests_total{service="__NAME__",path!="/healthz",status=~"5.."}[30m])) or vector(0))
+              / sum(rate(http_requests_total{service="__NAME__",path!="/healthz"}[30m])) / 0.005
+        - record: slo:burn_rate:30m
+          labels: {service: __NAME__, sli: latency}
+          expr: |
+            (1 - sum(rate(http_request_duration_seconds_bucket{service="__NAME__",path!="/healthz",le="0.5"}[30m]))
+              / sum(rate(http_request_duration_seconds_count{service="__NAME__",path!="/healthz"}[30m]))) / 0.01
+        - record: slo:burn_rate:1h
+          labels: {service: __NAME__, sli: availability}
+          expr: |
+            (sum(rate(http_requests_total{service="__NAME__",path!="/healthz",status=~"5.."}[1h])) or vector(0))
+              / sum(rate(http_requests_total{service="__NAME__",path!="/healthz"}[1h])) / 0.005
+        - record: slo:burn_rate:1h
+          labels: {service: __NAME__, sli: latency}
+          expr: |
+            (1 - sum(rate(http_request_duration_seconds_bucket{service="__NAME__",path!="/healthz",le="0.5"}[1h]))
+              / sum(rate(http_request_duration_seconds_count{service="__NAME__",path!="/healthz"}[1h]))) / 0.01
+        - record: slo:burn_rate:6h
+          labels: {service: __NAME__, sli: availability}
+          expr: |
+            (sum(rate(http_requests_total{service="__NAME__",path!="/healthz",status=~"5.."}[6h])) or vector(0))
+              / sum(rate(http_requests_total{service="__NAME__",path!="/healthz"}[6h])) / 0.005
+        - record: slo:burn_rate:6h
+          labels: {service: __NAME__, sli: latency}
+          expr: |
+            (1 - sum(rate(http_request_duration_seconds_bucket{service="__NAME__",path!="/healthz",le="0.5"}[6h]))
+              / sum(rate(http_request_duration_seconds_count{service="__NAME__",path!="/healthz"}[6h]))) / 0.01
+        # At 14.4x, 2% of the 30-day budget goes every hour. The short window lets the alert clear soon after a fix.
+        - alert: ErrorBudgetBurnFast
+          expr: |
+            slo:burn_rate:5m{service="__NAME__"} > 14.4
+              and slo:burn_rate:1h{service="__NAME__"} > 14.4
           labels:
-            severity: warning
-            service: __NAME__
+            severity: page
             namespace: __NAME__
           annotations:
-            summary: "__NAME__ 5xx rate above 5% for 2 minutes"
-        - alert: HighLatencyP95
+            summary: "__NAME__ is spending its {{ $labels.sli }} error budget {{ $value | humanize }}x too fast"
+            runbook: services/__NAME__/RUNBOOK.md
+        # At 6x, 5% of the 30-day budget goes every 6 hours. The short window lets the alert clear soon after a fix.
+        - alert: ErrorBudgetBurnSlow
           expr: |
-            histogram_quantile(0.95,
-              sum by (le) (rate(http_request_duration_seconds_bucket{service="__NAME__"}[5m]))) > 1
-          for: 5m
+            slo:burn_rate:30m{service="__NAME__"} > 6
+              and slo:burn_rate:6h{service="__NAME__"} > 6
           labels:
-            severity: warning
-            service: __NAME__
+            severity: ticket
             namespace: __NAME__
           annotations:
-            summary: "__NAME__ p95 latency above 1s"
+            summary: "__NAME__ is spending its {{ $labels.sli }} error budget {{ $value | humanize }}x too fast"
+            runbook: services/__NAME__/RUNBOOK.md

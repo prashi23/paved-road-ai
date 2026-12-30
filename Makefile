@@ -5,7 +5,7 @@ TEAM ?= platform
 TAG ?= dev
 
 .PHONY: help tools-check cluster bootstrap agent-secret agent-image demo-service build-service \
-        deploy-local break reports test lint policy-test evals down \
+        deploy-local break gameday slo-test reports test lint policy-test evals down \
         ui-demo demo-reports static-demo
 
 help:  ## show targets
@@ -52,7 +52,13 @@ break:  ## make the demo service return errors, so the agent has something to tr
 	  echo "generating traffic for 4 minutes..."; \
 	  end=$$((SECONDS+240)); while [ $$SECONDS -lt $$end ]; do curl -s -o /dev/null localhost:18080/; sleep 0.2; done; \
 	  kill $$pf
-	@echo "Alert fires after ~2m of errors. Then run: make reports"
+	@echo "ErrorBudgetBurnFast fires within minutes. Then run: make reports"
+
+gameday:  ## break the service in several ways and measure what users see (see docs/slo.md)
+	python3 gameday/gameday.py --service $(NAME) $(GAMEDAY_ARGS)
+
+slo-test:  ## unit-test the SLO alert rules (needs promtool)
+	cd agent && uv run python ../scaffolder/slo_test.py
 
 reports:  ## show the agent's triage reports
 	kubectl -n triage-agent port-forward svc/triage-agent 18081:80 >/dev/null 2>&1 & \
@@ -69,10 +75,10 @@ static-demo:  ## write a server-less copy of the incident viewer to agent/dist/s
 
 test:  ## unit tests (no cluster, no API key)
 	cd agent && uv run pytest -q
-	cd agent && uv run pytest -q ../scaffolder
+	cd agent && uv run pytest -q ../scaffolder ../gameday
 
 lint:  ## ruff
-	cd agent && uv run ruff check . ../scaffolder
+	cd agent && uv run ruff check . ../scaffolder ../gameday
 
 policy-test:  ## test Kyverno policies (needs the kyverno CLI)
 	kyverno test policies/tests

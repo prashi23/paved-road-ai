@@ -101,3 +101,43 @@ spec:
       containers:
         - name: app
           image: quay.io/example/exporter:latest
+---
+# The same rules hold for canary releases.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: good-rollout
+  namespace: demo
+  labels:
+    owner: payments
+spec:
+  selector:
+    matchLabels: {app: good}
+  template:
+    metadata:
+      labels: {app: good}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: app
+          image: ghcr.io/example/good:1.0.0
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: bad-rollout
+  namespace: demo
+spec:
+  selector:
+    matchLabels: {app: bad}
+  template:
+    metadata:
+      labels: {app: bad}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/example/bad:latest

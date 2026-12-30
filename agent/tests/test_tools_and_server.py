@@ -58,3 +58,17 @@ def test_webhook_triages_firing_alerts_only(executor):
     reports = http.get("/reports").json()
     assert len(reports) == 1
     assert reports[0]["alert"] == "HighErrorRate"
+
+
+def test_a_rollout_reads_like_a_deployment_and_hides_env_values():
+    from triage_agent.tools import describe_rollout
+
+    got = describe_rollout({
+        "spec": {"replicas": 2, "template": {"spec": {"containers": [
+            {"name": "app", "image": "shop:2", "env": [{"name": "DB_PASSWORD", "value": "hunter2"}]}]}}},
+        "status": {"phase": "Degraded", "abort": True, "message": "RolloutAborted: error-rate failed",
+                   "readyReplicas": 2, "stableRS": "aaa", "currentPodHash": "bbb"},
+    })
+    assert got["canary"]["aborted"] and got["canary"]["stable_hash"] == "aaa"
+    assert got["containers"][0]["env_names"] == ["DB_PASSWORD"]
+    assert "hunter2" not in str(got)

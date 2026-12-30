@@ -14,8 +14,9 @@ REQUESTS = Counter("http_requests_total", "HTTP requests", ["service", "path", "
 LATENCY = Histogram("http_request_duration_seconds", "Request latency", ["service", "path"])
 
 # Demo-only failure switches, so you can watch the triage agent work.
-CHAOS = {"error_rate": 0.0, "latency_s": 0.0}
+# CHAOS_ERROR_RATE makes a release bad from the start, so a rollback is what fixes it.
 CHAOS_ENABLED = os.getenv("CHAOS_ENABLED", "false") == "true"
+CHAOS = {"error_rate": float(os.getenv("CHAOS_ERROR_RATE", "0")) if CHAOS_ENABLED else 0.0, "latency_s": 0.0}
 _leak: list[bytes] = []
 
 

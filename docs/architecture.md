@@ -17,6 +17,7 @@
 |---|---|---|
 | Local cluster | kind | Free, runs in Docker, same Kubernetes API as EKS |
 | GitOps | Argo CD app-of-apps | Industry default; `apps/` is the single source of truth |
+| Releases | Argo Rollouts canary, judged by the canary pods' error rate | A readiness probe only shows that a pod is up. A [game day](slo.md#game-day) showed a bad release reaching every user that way. Plain replica weights avoid a service mesh, at the cost of a coarse split: one pod of three |
 | Policy | Kyverno 1.20 `ValidatingPolicy` (CEL) | Policies are plain YAML with CEL rules, tested in CI with `kyverno test`, including edge cases (digests, registry ports, skipped platform namespaces) |
 | Metrics/alerts | kube-prometheus-stack | Prometheus + Alertmanager; Alertmanager posts to the agent's webhook |
 | Agent loop | Anthropic Messages API, hand-written tool loop | The loop runs inside the cluster next to the data. Owning the loop allows a read-only tool allowlist, a turn limit, per-call audit records and offline tests with a fake client |

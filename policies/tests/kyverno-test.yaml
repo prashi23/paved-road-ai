@@ -111,3 +111,43 @@ results:
     kind: Deployment
     resources: [port-no-tag]
     result: pass
+  - policy: require-resource-limits
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [good-rollout]
+    result: pass
+  - policy: require-resource-limits
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [bad-rollout]
+    result: fail
+  - policy: disallow-latest-tag
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [good-rollout]
+    result: pass
+  - policy: disallow-latest-tag
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [bad-rollout]
+    result: fail
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [good-rollout]
+    result: pass
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [bad-rollout]
+    result: fail
+  - policy: require-owner-label
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [good-rollout]
+    result: pass
+  - policy: require-owner-label
+    isValidatingPolicy: true
+    kind: Rollout
+    resources: [bad-rollout]
+    result: fail

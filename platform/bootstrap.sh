@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the platform onto the current kube context: Argo CD, Kyverno, Prometheus stack,
+# Install the platform onto the current kube context: Argo CD, Argo Rollouts, Kyverno, Prometheus stack,
 # the platform policies and the triage agent.
 set -euo pipefail
 
@@ -9,6 +9,7 @@ readonly ROOT
 # Chart versions are pinned so a bootstrap today matches a bootstrap next month.
 readonly ARGOCD_CHART_VERSION="7.7.11"
 readonly KYVERNO_CHART_VERSION="3.10.0"   # Kyverno 1.20
+readonly ROLLOUTS_CHART_VERSION="2.44.2"  # Argo Rollouts 1.11
 readonly PROM_STACK_CHART_VERSION="67.4.0"
 
 context="$(kubectl config current-context)"
@@ -28,9 +29,14 @@ helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheu
   --version "${PROM_STACK_CHART_VERSION}" --namespace monitoring --create-namespace \
   --values "${ROOT}/platform/monitoring/values.yaml" --wait --timeout 10m
 
+echo "==> Argo Rollouts"   # before the policies, which also cover Rollouts
+helm upgrade --install argo-rollouts argo/argo-rollouts \
+  --version "${ROLLOUTS_CHART_VERSION}" --namespace argo-rollouts --create-namespace --wait
+
 echo "==> Kyverno"
 helm upgrade --install kyverno kyverno/kyverno \
   --version "${KYVERNO_CHART_VERSION}" --namespace kyverno --create-namespace --wait
+kubectl apply -f "${ROOT}/platform/kyverno/"
 # Helm can return before Kyverno's webhook accepts connections, so retry for up to a minute.
 for attempt in {1..12}; do
   kubectl apply -f "${ROOT}/policies/kyverno/" && break

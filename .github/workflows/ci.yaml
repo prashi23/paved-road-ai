@@ -11,6 +11,8 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
+    env:
+      PROMETHEUS_VERSION: 3.1.0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,13 +20,19 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Lint
         working-directory: agent
-        run: uv run ruff check . ../scaffolder
+        run: uv run ruff check . ../scaffolder ../gameday
       - name: Agent tests
         working-directory: agent
         run: uv run pytest -q
       - name: Scaffolder tests
         working-directory: agent
-        run: uv run pytest -q ../scaffolder
+        run: uv run pytest -q ../scaffolder ../gameday
+      - name: SLO alert tests
+        run: |
+          curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" \
+            | tar -xz --strip-components=1 "prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool"
+          sudo mv promtool /usr/local/bin/
+          make slo-test
 
   policies:
     runs-on: ubuntu-latest
@@ -65,7 +73,11 @@ jobs:
           kubeconform -strict -summary -ignore-missing-schemas \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-            agent/k8s platform/argocd/root-app.yaml
+            agent/k8s platform/argocd/root-app.yaml platform/kyverno
+          python3 scaffolder/paved.py new schema-check --team platform --repo-url https://example.invalid/repo.git
+          kubectl kustomize services/schema-check/k8s | kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
   images:
     runs-on: ubuntu-latest

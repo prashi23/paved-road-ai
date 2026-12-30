@@ -1,5 +1,6 @@
-apiVersion: apps/v1
-kind: Deployment
+# A Deployment with a canary step. With two replicas the canary is one pod of three: a third of traffic.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
 metadata:
   name: __NAME__
   labels:
@@ -7,6 +8,19 @@ metadata:
     owner: __TEAM__
 spec:
   replicas: 2
+  strategy:
+    canary:
+      maxSurge: 1
+      maxUnavailable: 0
+      steps:
+        - setWeight: 33
+        - analysis:
+            templates:
+              - templateName: __NAME__-canary
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
   selector:
     matchLabels:
       app: __NAME__
@@ -31,6 +45,12 @@ spec:
           env:
             - name: CHAOS_ENABLED
               value: "true"
+          # Keep serving for a moment after shutdown starts. Nodes take a second or so to stop sending
+          # traffic to a pod, and requests that arrive after it has closed are lost.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           readinessProbe:
             httpGet:
               path: /healthz
